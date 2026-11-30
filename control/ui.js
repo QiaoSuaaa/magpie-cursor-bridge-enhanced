@@ -284,6 +284,24 @@
     const engineMode = runtime?.engineMode || null;
     const switching = engineMode && engineMode !== configuredMode;
     const engineModeText = MODES[engineMode || configuredMode] || configuredMode;
+    // null means no engine is running yet; the flag is only known once it starts.
+    const engineOfficialModels = runtime?.engineOfficialModels ?? null;
+    // The catalogue mode is applied by restarting the engine, so show the
+    // pending state while the saved value and the running engine disagree.
+    const configuredOfficialModels = overview.settings?.values?.showOfficialModels;
+    const officialSwitching = engineOfficialModels !== null
+      && typeof configuredOfficialModels === 'boolean'
+      && engineOfficialModels !== configuredOfficialModels;
+    const officialModelsText = engineOfficialModels === null
+      ? '—'
+      : `${engineOfficialModels ? '官方 + Magpie' : '仅 Magpie'}${officialSwitching ? ' · 切换中' : ''}`;
+    // A background process started by an older plugin build ignores settings
+    // fields it does not know about. Make that visible instead of letting a
+    // save look applied when the running supervisor cannot see it.
+    const installedVersion = overview.version || overview.installation?.version || null;
+    const runtimeVersion = runtime?.version || null;
+    const versionMismatch = !!(installedVersion && runtimeVersion && runtimeVersion !== installedVersion);
+    const versionText = installedVersion || '—';
     const databaseText = engineMode === 'lite'
       ? '内存 · 不落盘'
       : (overview.database ? `${bytes(overview.database.size)} · bridge.db` : '未创建');
@@ -297,10 +315,18 @@
     const cursorText = cursor?.version
       ? `${cursor.version}${cursor.tested ? ' · 已实测' : ' · 未验证'}`
       : '未检测到';
+    // Cursor's Agent Host log tells why it picked HTTP/1.1 or HTTP/2; without
+    // it the console would have to guess whether the proxy settings or Cursor
+    // itself forced the downgrade.
+    const network = overview.cursorNetwork;
+    const networkText = network?.label || '未检测到';
+    const networkTitle = network?.detail
+      || 'Cursor 尚未写入 Agent Host 网络日志；启动并完全重启一次 Cursor 后，这里会显示实际协议与原因。';
 
     const lifecycleReasons = {
       initial_start: '首次启动', engine_recovery: '引擎退出后恢复', run_mode_changed: '运行模式变更',
-      subagent_mode_changed: '子代理模式变更', disconnected: '断开模型连接', proxy_changed: '代理设置被修改',
+      subagent_mode_changed: '子代理模式变更', official_models_changed: '官方模型目录变更',
+      disconnected: '断开模型连接', proxy_changed: '代理设置被修改',
       supervisor_error: '后台监视器异常', shutdown: '停止后台', unexpected_exit: '意外退出', requested_stop: '按要求停止'
     };
     const lifecycleEvents = {starting: '启动中', ready: '已就绪', stopping: '停止中', exited: '已退出', error: '发生异常'};
@@ -313,7 +339,12 @@
       item('本次引擎启动', timeText(runtime?.identity?.startedAt)),
       item('本次启动原因', lifecycleReasons[runtime?.identity?.reason] || '未知'),
       item('Cursor', cursorText, {tone: cursor?.version && !cursor.tested ? 'warn' : '', title: cursor?.hint || ''}),
+      item('请求协议', networkText, {
+        tone: network?.reason === 'client_session_fallback' ? 'warn' : '',
+        title: networkTitle
+      }),
       item('运行模式', `${engineModeText}${switching ? ' · 切换中' : ''}`, {tone: switching ? 'warn' : ''}),
+      item('模型目录', officialModelsText, {tone: officialSwitching ? 'warn' : (engineOfficialModels ? 'ok' : '')}),
       item('数据库', databaseText, {tone: engineMode === 'lite' ? 'ok' : ''}),
       item('自动清理', retentionText, {tone: retention?.error ? 'warn' : ''}),
       item('后台监视器', overview.supervisor.alive
@@ -492,6 +523,7 @@
     if (values?.runMode !== undefined) $('runMode').value = values.runMode;
     if (values?.subagentMode !== undefined) $('subagentMode').value = values.subagentMode;
     if (values?.orcaTakeover !== undefined) $('orcaTakeover').value = values.orcaTakeover;
+    if (values?.showOfficialModels !== undefined) $('showOfficialModels').value = values.showOfficialModels ? 'on' : 'off';
     for (const key of ['refreshSeconds', 'gatewayGraceSeconds', 'logLimitMB', 'tracesRetentionDays', 'sessionsRetentionDays']) {
       if (values?.[key] !== undefined) $(key).value = values[key];
     }
@@ -504,7 +536,7 @@
     const card = $('settingsCard');
     const state = $('settingsState');
     if (!mode || !card || !state) return;
-    const label = MODES[mode] || mode;
+    const label = `${MODES[mode] || mode}${lastOverview?.settings?.values?.showOfficialModels ? ' · 含官方模型' : ''}`;
     const text = card.open ? label : `${label} · 展开编辑`;
     if (state.textContent !== text) state.textContent = text;
   }
@@ -712,20 +744,44 @@
     event.preventDefault();
     const beforeMode = lastOverview?.settings?.values?.runMode;
     const beforeSubagentMode = lastOverview?.settings?.values?.subagentMode;
+    const beforeOfficialModels = lastOverview?.settings?.values?.showOfficialModels;
     const beforeTraces = lastOverview?.settings?.values?.tracesRetentionDays;
     const beforeSessions = lastOverview?.settings?.values?.sessionsRetentionDays;
-    const body = {
-      runMode: $('runMode').value,
-      subagentMode: $('subagentMode').value,
-      orcaTakeover: $('orcaTakeover').value,
-      refreshSeconds: Number($('refreshSeconds').value),
-      gatewayGraceSeconds: Number($('gatewayGraceSeconds').value),
-      logLimitMB: Number($('logLimitMB').value),
-      tracesRetentionDays: Number($('tracesRetentionDays').value),
-      sessionsRetentionDays: Number($('sessionsRetentionDays').value)
-    };
+    // The first /api/status response fills this form, and on Windows the
+    // status probe (PowerShell process/registry checks) can take a moment.
+    // Saving before it lands must not turn the still-empty inputs into 0 or
+    // '' — the server reads those as "invalid" or "reset to default". Post
+    // only the fields that actually carry a value; the rest keep the value
+    // already stored in bridge-settings.json.
+    const body = {};
+    for (const key of ['runMode', 'subagentMode', 'orcaTakeover']) {
+      if ($(key).value) body[key] = $(key).value;
+    }
+    if ($('showOfficialModels').value === 'on' || $('showOfficialModels').value === 'off') {
+      body.showOfficialModels = $('showOfficialModels').value === 'on';
+    }
+    for (const key of ['refreshSeconds', 'gatewayGraceSeconds', 'logLimitMB', 'tracesRetentionDays', 'sessionsRetentionDays']) {
+      const raw = $(key).value.trim();
+      if (raw !== '') body[key] = Number(raw);
+    }
+    if (!Object.keys(body).length) {
+      $('settingsHint').textContent = '参数尚未加载完成，请稍候再保存';
+      loadStatus({quiet: true});
+      return;
+    }
     try {
       const result = await api('/api/settings', {method: 'POST', body});
+      // An old control service (still in memory from before the plugin update)
+      // re-serialises only the settings keys it knows and silently drops new
+      // ones. Never report "saved" when the response does not echo the value:
+      // the supervisor would never see it.
+      const dropped = Object.keys(body).filter((key) => result.settings?.[key] !== body[key]);
+      if (dropped.length) {
+        $('settingsHint').textContent = `保存未生效（${dropped.join('、')}）：控制台服务可能仍在运行旧版本，请完全退出并重启 Magpie 后重试`;
+        notice('控制台服务没有保存新参数：请重启 Magpie 以重新加载插件。', 'error');
+        loadStatus({quiet: true});
+        return;
+      }
       // Mirror the saved values immediately: the summary and the overview are
       // painted from lastOverview, which the next poll may still fill from a
       // snapshot taken just before the write.
@@ -738,6 +794,17 @@
         : '';
       const subagentHint = beforeSubagentMode && beforeSubagentMode !== result.settings.subagentMode
         ? '子代理模式已变更，引擎将在数秒内自动重启，下一次 Task 调用生效；'
+        : '';
+      const officialModelsHint = beforeOfficialModels !== undefined && beforeOfficialModels !== result.settings.showOfficialModels
+        ? (result.settings.showOfficialModels
+          ? '已开启 Cursor 官方模型：引擎将在数秒内自动重启并合并官方目录（正在生成的回复可能中断一次）；若模型菜单没有变化，请重新打开模型选择器，仍不生效时重启一次 Cursor；'
+          : '已关闭 Cursor 官方模型：引擎将在数秒内自动重启，模型列表只保留 Magpie 模型（正在生成的回复可能中断一次）；')
+        : '';
+      // A background process started by the previous plugin build ignores new
+      // settings fields no matter what this (already updated) service writes.
+      const staleRuntime = lastOverview?.runtime?.version && lastOverview?.version
+        && lastOverview.runtime.version !== lastOverview.version
+        ? `后台仍在运行 v${lastOverview.runtime.version}（已安装 v${lastOverview.version}），请点「重启」后新参数才会生效；`
         : '';
       const retentionHint = beforeTraces !== result.settings.tracesRetentionDays || beforeSessions !== result.settings.sessionsRetentionDays
         ? '保留策略已更新，下一轮后台清理生效；'
@@ -755,7 +822,7 @@
                 : (result.orca?.changed
                   ? `Orca 配置已${result.settings.orcaTakeover === 'on' ? '写入' : '移除'}；`
                   : '')))));
-      $('settingsHint').textContent = `已保存：${modeHint}${subagentHint}${retentionHint}${orcaHint}同步间隔与容错下一轮生效，日志上限下次后台启动生效`;
+      $('settingsHint').textContent = `已保存：${staleRuntime}${modeHint}${subagentHint}${officialModelsHint}${retentionHint}${orcaHint}同步间隔与容错下一轮生效，日志上限下次后台启动生效`;
       loadStatus({quiet: true});
       loadAgentCli({force: true});
     } catch (error) {
@@ -2389,11 +2456,27 @@
       $('dbConfirmHint').textContent = '';
       updateDbControls();
     });
+    // Magpie opens plugin pages in a sandbox="allow-scripts" frame. Without
+    // allow-forms the browser suppresses form submission entirely — the submit
+    // event never fires, so a type="submit" button silently did nothing. Use a
+    // click handler for the button and keep Enter working by intercepting it.
+    $('saveSettings').addEventListener('click', saveSettings);
     $('settingsForm').addEventListener('submit', saveSettings);
+    $('settingsForm').addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter' || event.target?.tagName === 'TEXTAREA') return;
+      event.preventDefault();
+      saveSettings(event);
+    });
     $('settingsCard').addEventListener('toggle', renderSettingsState);
     initSettingTips();
     $('lifecycleCard')?.addEventListener('toggle', tellSize);
+    $('saveTab')?.addEventListener('click', saveTab);
     $('tabForm')?.addEventListener('submit', saveTab);
+    $('tabForm')?.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter' || event.target?.tagName === 'TEXTAREA') return;
+      event.preventDefault();
+      saveTab(event);
+    });
     $('tabMode')?.addEventListener('change', updateTabMode);
     $('tabExtract')?.addEventListener('click', extractTabToken);
     $('tabClear')?.addEventListener('click', () => {
@@ -2461,7 +2544,7 @@
       if (button) saveModelRow(button.dataset.saveModel);
     });
     $('resetSettings').addEventListener('click', () => {
-      const defaults = lastOverview?.settings?.defaults || {runMode: 'default', subagentMode: 'async', orcaTakeover: 'on', refreshSeconds: 15, gatewayGraceSeconds: 60, logLimitMB: 4, tracesRetentionDays: 7, sessionsRetentionDays: 0};
+      const defaults = lastOverview?.settings?.defaults || {runMode: 'default', subagentMode: 'async', orcaTakeover: 'on', showOfficialModels: false, refreshSeconds: 15, gatewayGraceSeconds: 60, logLimitMB: 4, tracesRetentionDays: 7, sessionsRetentionDays: 0};
       fillSettings(defaults);
       $('settingsHint').textContent = '已填入默认值，点击「保存」后生效';
     });

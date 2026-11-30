@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.42（合并上游 v0.2.40–v0.2.42 + 本地引擎 0.2.22 与 Windows 重启回退修复）
+
+- **合并上游 `v0.2.40`–`v0.2.42`**：
+  - **Cursor 官方模型与 Magpie 模型共存（`v0.2.40`）**：控制台新增「显示 Cursor 官方模型」开关（`showOfficialModels`，默认关闭），开启后合并 Cursor 官方目录与 Magpie 目录（官方模型走 Cursor 订阅、Magpie 模型保留 `MAGPIE` 角标走本地引擎），关闭时保持 `LocalCatalogOnly` 隔离并隐藏 Auto；上游目录合并失败（401、非 2xx、压缩帧等）时安全降级回本地目录。
+  - **修复 Magpie 沙箱内控制台无法保存设置（`v0.2.41`）**：将保存按钮改为 `type="button"` 直接绑定 `click`（解决 Magpie `sandbox="allow-scripts"` 拦截表单 `submit` 的问题），同时加强 Windows 下 `bridge-settings.json` 原子写重试与读失败回退上次成功值保护。
+  - **控制台新增请求协议诊断（`v0.2.42`）**：新增 `lib/cursor-network.js` 读取 Cursor Agent Host 网络日志，在概览中展示最近一次 `transports rebuilt` 的协议与 HTTP/1.1 原因。
+- **本地 Windows 原生引擎升级至 `0.2.22`**：
+  - 在完整保留 `0.2.21` 本地增强（子 Agent 后台唤醒协议与竞态修复、`CURSOR_BRIDGE_SUBAGENT_MODE` 同步/异步切换、Turn 持久化修复、`{{SessionId}}` 元数据、HTTP 429 重试上限）的基础上，同步接入 `CURSOR_BRIDGE_OFFICIAL_MODELS` 官方模型共存开关与目录合并失败安全降级保护。
+- **Windows 停止/重启跨版本回退修复**：
+  - `control/server.js` 的 `stopBridge` 在显式点击「停止」/「重启」且等待 `stop-request.json` 优雅退出超时时，自动清理超时请求文件并回退到经命令行校验的进程终止与锁目录清理（解决 `0.2.37` 等旧版监视器升级时卡死报错「后台仍在处理数据，请稍后重试」的问题）；数据库清理与目录迁移仍保持不强杀保护。
+- **全量测试覆盖**：将上游新增的 `test/cursor-network.test.js` 纳入 `npm test`。
+
 ## 0.2.39（合并上游 Cursor 存储关闭态读取修复 + 本地引擎 0.2.21 子 Agent 修复与性能优化）
 
 - **Windows 原生引擎升级至 `0.2.21`（修复子 Agent 立即 Stopped / 无法唤醒父对话问题）**：

@@ -9,6 +9,7 @@ import {read as readBridgeSettings, write as writeBridgeSettings, defaults as br
 import {resolveDataDir, databasePath, migrateStorage} from '../lib/storage.js';
 import {atomic, restoreProxy} from '../lib/settings.js';
 import {cursorCompatibility, compareVersions} from '../lib/compatibility.js';
+import {cursorNetworkFor} from '../lib/cursor-network.js';
 import {agentStatus, installWrapper, removeWrapper, installShellHook, removeShellHook, installEntry, removeEntry} from '../lib/cursor-agent.js';
 import {orcaStatus, reconcileOrca} from '../lib/orca.js';
 import {version} from '../version.js';
@@ -395,8 +396,15 @@ async function overview(repoRoot, port) {
     } : null,
     runtime: runtime ? {
       state: runtime.state || null,
+      // version is the build the supervisor process was started from. After a
+      // plugin upgrade the old process keeps running until the service is
+      // restarted, and it ignores settings fields it does not know yet.
+      version: typeof runtime.version === 'string' ? runtime.version : null,
       model: runtime.model || null,
       models: Number(runtime.models) || 0,
+      mode: runtime.mode || null,
+      engineMode: runtime.engineMode || null,
+      engineOfficialModels: typeof runtime.engineOfficialModels === 'boolean' ? runtime.engineOfficialModels : null,
       proxy: runtime.proxy || null,
       backend: runtime.backend || null,
       pid: Number(runtime.pid) || null,
@@ -428,6 +436,9 @@ async function overview(repoRoot, port) {
       const version = platform.current.cursorVersion(p.home);
       return {version, ...cursorCompatibility(version)};
     })(),
+    // Why Cursor currently speaks HTTP/1.1 (server policy vs client setting).
+    // null when Cursor has not written its Agent Host network log yet.
+    cursorNetwork: cursorNetworkFor(p.home),
     database: stat(p.database),
     retention: readJson(p.retention),
     settings: {

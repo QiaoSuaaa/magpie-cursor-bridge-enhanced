@@ -205,12 +205,12 @@ if(command==='status') {
     }),
     onPrune:result=>atomic(file('retention.json'),JSON.stringify(result,null,2)),
     reconcileOrca:({takeover})=>applyOrcaTakeover(takeover),
-    spawnEngine:({mode,subagentMode,preferredProxyPort:port})=>{
+    spawnEngine:({mode,subagentMode,showOfficialModels,preferredProxyPort:port})=>{
       const enginePath=platform.enginePathFor(packageDir);
       const sha256=createHash('sha256').update(fs.readFileSync(enginePath)).digest('hex');
       const engineVersion=execFileSync(enginePath,['--version'],{encoding:'utf8',timeout:5000,windowsHide:true}).trim();
       const engine=spawn(enginePath,[file('effective.json')],{
-        env:{...process.env,CURSOR_BYOK_DATA_DIR:resolveDataDir(root),CURSOR_BRIDGE_RUN_MODE:mode,CURSOR_BRIDGE_SUBAGENT_MODE:subagentMode,...(port?{CURSOR_BRIDGE_PROXY_PORT:port}:{})},stdio:['pipe','pipe','pipe'],windowsHide:true
+        env:{...process.env,CURSOR_BYOK_DATA_DIR:resolveDataDir(root),CURSOR_BRIDGE_RUN_MODE:mode,CURSOR_BRIDGE_SUBAGENT_MODE:subagentMode,CURSOR_BRIDGE_OFFICIAL_MODELS:showOfficialModels?'1':'0',...(port?{CURSOR_BRIDGE_PROXY_PORT:port}:{})},stdio:['pipe','pipe','pipe'],windowsHide:true
       });
       engine.bridgeIdentity={engineVersion,sha256,pluginVersion:version};
       return engine;
