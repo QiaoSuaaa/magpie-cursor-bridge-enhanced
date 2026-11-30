@@ -597,7 +597,7 @@ export async function stopBridge(repoRoot, {force = false, graceMs = 15000} = {}
   if (supervisorPid && alive(supervisorPid)) throw new Error('后台仍在处理数据，请稍后重试');
   const runtime = readJson(p.status);
   const enginePid = Number(runtime?.pid) || null;
-  if (enginePid) await stopProcess(enginePid, 'cursor-magpie-bridge', 5000);
+  if (enginePid) await stopProcess(enginePid, 'cursor-magpie-bridge', 5000, {force});
   if ((supervisorPid && alive(supervisorPid)) || (enginePid && alive(enginePid))) {
     throw new Error('后台进程尚未停止，已取消数据操作');
   }
