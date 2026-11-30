@@ -1,13 +1,15 @@
 # Changelog
 
-## 0.2.42（合并上游 v0.2.40–v0.2.42 + 本地引擎 0.2.22 与 Windows 重启回退修复）
+## 0.2.42（合并上游 v0.2.40–v0.2.42 + 本地引擎 0.2.23 与 Windows 重启回退修复）
 
+- **本地 Windows 原生引擎升级至 `0.2.23`（修复上游 #10、#11）**：
+  - **兼容无工具调用的 `pending assistant` 续聊（#10）**：`decode_pending` 遇到不含工具调用的 pending assistant 时改为记警告并忽略（返回 `None`），避免中断后的纯文本续聊报错。
+  - **修改模型显示名保持 `model_hash` 不变（#11）**：从 `model_hash` 的 SHA-256 输入中移除纯展示字段 `display_name`，修改显示名后旧会话仍能匹配原选模型。
+  - 完整保留 `0.2.22` 与 `0.2.21` 全部本地增强（`CURSOR_BRIDGE_OFFICIAL_MODELS` 官方模型共存开关与目录合并降级保护、子 Agent 后台唤醒协议与竞态修复、`CURSOR_BRIDGE_SUBAGENT_MODE` 同步/异步切换、Turn 持久化修复、`{{SessionId}}` 元数据、HTTP 429 重试上限）。
 - **合并上游 `v0.2.40`–`v0.2.42`**：
   - **Cursor 官方模型与 Magpie 模型共存（`v0.2.40`）**：控制台新增「显示 Cursor 官方模型」开关（`showOfficialModels`，默认关闭），开启后合并 Cursor 官方目录与 Magpie 目录（官方模型走 Cursor 订阅、Magpie 模型保留 `MAGPIE` 角标走本地引擎），关闭时保持 `LocalCatalogOnly` 隔离并隐藏 Auto；上游目录合并失败（401、非 2xx、压缩帧等）时安全降级回本地目录。
   - **修复 Magpie 沙箱内控制台无法保存设置（`v0.2.41`）**：将保存按钮改为 `type="button"` 直接绑定 `click`（解决 Magpie `sandbox="allow-scripts"` 拦截表单 `submit` 的问题），同时加强 Windows 下 `bridge-settings.json` 原子写重试与读失败回退上次成功值保护。
   - **控制台新增请求协议诊断（`v0.2.42`）**：新增 `lib/cursor-network.js` 读取 Cursor Agent Host 网络日志，在概览中展示最近一次 `transports rebuilt` 的协议与 HTTP/1.1 原因。
-- **本地 Windows 原生引擎升级至 `0.2.22`**：
-  - 在完整保留 `0.2.21` 本地增强（子 Agent 后台唤醒协议与竞态修复、`CURSOR_BRIDGE_SUBAGENT_MODE` 同步/异步切换、Turn 持久化修复、`{{SessionId}}` 元数据、HTTP 429 重试上限）的基础上，同步接入 `CURSOR_BRIDGE_OFFICIAL_MODELS` 官方模型共存开关与目录合并失败安全降级保护。
 - **Windows 停止/重启跨版本回退修复**：
   - `control/server.js` 的 `stopBridge` 在显式点击「停止」/「重启」且等待 `stop-request.json` 优雅退出超时时，自动清理超时请求文件并回退到经命令行校验的进程终止与锁目录清理（解决 `0.2.37` 等旧版监视器升级时卡死报错「后台仍在处理数据，请稍后重试」的问题）；数据库清理与目录迁移仍保持不强杀保护。
 - **全量测试覆盖**：将上游新增的 `test/cursor-network.test.js` 纳入 `npm test`。
