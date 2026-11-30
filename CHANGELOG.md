@@ -1,6 +1,12 @@
 # Changelog
 
-## 0.2.42（本地引擎 0.2.24：续聊、模型身份与进程安全修复）
+## 0.2.42（本地引擎 0.2.26：Fast priority 档位与 Magpie 会话请求头）
+
+- **OpenAI Responses 加速档位对齐规范（引擎 `0.2.25`）**：Cursor 开启 `Fast` 开关时，Rust 引擎的 OpenAI Responses 协议将请求体 `service_tier` 从 `"fast"` 改为 OpenAI 规范的 `"priority"`，并补充单元测试，避免严格上游拒收或忽略。
+- **注入 `session_id` 请求头支持 Magpie 会话粘性（引擎 `0.2.26`）**：桥接发往 Magpie 的请求默认启用 `custom_headers` 并注入 `session_id: "{{SessionId}}"`（运行时替换为 Cursor `conversation_id`），使 Magpie 能识别同一对话并配合会话粘性路由（`stays=session`）。
+- Windows 原生引擎升级至 `0.2.26`，同步更新 `integrity.json` 版本与 SHA-256。
+
+### 本地引擎 0.2.24：续聊、模型身份与进程安全修复
 
 - 无工具调用的 `pending assistant` 续聊会保留其中的文本与 reasoning，避免重试时丢失中断前尚未落盘的回答。
 - 模型同步会识别同一网关、模型类型、请求地址、凭据与模型 ID 的旧配置并沿用原 `model_hash`，显示名更新不会使旧会话失去模型。
