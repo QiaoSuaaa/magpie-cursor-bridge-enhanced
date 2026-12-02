@@ -1,6 +1,14 @@
 # Changelog
 
-## 0.2.42（本地引擎 0.2.26：Fast priority 档位与 Magpie 会话请求头）
+## 0.2.42（本地引擎 0.2.27：子代理完成通知与 Statsig 哈希修复）
+
+### 本地引擎 0.2.27（合入上游 0.2.45 / 0.2.46 引擎修复）
+
+- **子代理完成通知 400 修复（上游 `0.2.45`）**：针对 Cursor / Grok Build 3.33 仅带 `x-parent-request-id` 的 `background_task_completion`，在 `handlers.rs` 中从请求体 `BackgroundTaskCompletionAction` 补全 `tool_call_id`；对已绑定 parent 的 transport 在后续 append 时复用原 parent；对无法匹配父 transport 的 completion 返回 200 确认，并在日志记录 parent header 存在性，避免子代理完成后报 `Stopped with error` 并每 90 秒重试。
+- **Statsig `djb2` 哈希键修正（上游 `0.2.46`）**：将 `analytics.rs` 中的 `djb2` 改为与 Cursor 客户端一致的 `h * 31 + c`（UTF-16 码元、32 位截断、十进制字符串），移除 base36 编码并在 `log_gates` 记录 `hash_used`，确保本地覆盖的 Statsig 开关能被客户端正确命中。
+- Windows 原生引擎升级至 `0.2.27`，同步更新 `integrity.json` 版本与 SHA-256。
+
+### 本地引擎 0.2.25 / 0.2.26：Fast priority 档位与 Magpie 会话请求头
 
 - **OpenAI Responses 加速档位对齐规范（引擎 `0.2.25`）**：Cursor 开启 `Fast` 开关时，Rust 引擎的 OpenAI Responses 协议将请求体 `service_tier` 从 `"fast"` 改为 OpenAI 规范的 `"priority"`，并补充单元测试，避免严格上游拒收或忽略。
 - **注入 `session_id` 请求头支持 Magpie 会话粘性（引擎 `0.2.26`）**：桥接发往 Magpie 的请求默认启用 `custom_headers` 并注入 `session_id: "{{SessionId}}"`（运行时替换为 Cursor `conversation_id`），使 Magpie 能识别同一对话并配合会话粘性路由（`stays=session`）。
