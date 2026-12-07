@@ -226,6 +226,26 @@ test('an external proxy change pauses and restores Cursor settings',async()=>{
   assert.ok(h.state.restores>=2);
 });
 
+for (const failAt of [1, 3]) {
+  test(`proxy failure on apply ${failAt} pauses even if restoration fails`,async()=>{
+    const h=harness({
+      isEnding:(state,ticks)=>state.publishes.some(entry=>entry.state==='paused') || ticks>=5,
+      wait:async()=>{},
+      applyProxy:(_proxy,state)=>{
+        if(state.proxies.length>=failAt) throw new Error('invalid proxy journal');
+      },
+      restoreProxy:(state)=>{
+        if(state.proxies.length>=failAt && !state.publishes.some(entry=>entry.state==='paused')) {
+          throw new Error('cannot restore proxy journal');
+        }
+      }
+    });
+    await h.supervisor.run();
+    assert.equal(h.state.spawns.length,1,'a persistent proxy failure must not respawn the engine');
+    assert.ok(h.state.publishes.some(entry=>entry.state==='paused'));
+  });
+}
+
 test('an engine crash is restarted in place without touching Cursor\'s proxy',async()=>{
   const h=harness({
     isEnding:(state)=>state.spawns.length>=2,

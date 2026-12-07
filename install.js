@@ -7,6 +7,7 @@ import {atomic,restoreProxy} from './lib/settings.js';
 import {paths,run,verifyPackage,initializeCertificate,stage,activate,stopJob,pruneReleases,removeWindowsAutostart} from './lib/install.js';
 import {installWrapper,removeWrapper,installShellHook,removeShellHook,installEntry,removeEntry} from './lib/cursor-agent.js';
 import {removeOrca,reconcileOrca} from './lib/orca.js';
+import {acquireInstallerLock} from './lib/installer-lock.js';
 import {read as readBridgeSettings} from './lib/bridge-settings.js';
 import platform from './lib/platform.js';
 const source=path.dirname(fileURLToPath(import.meta.url));
@@ -30,8 +31,7 @@ try {
     if(platform.IS_DARWIN&&!magpieReady) throw new Error('请先将 Magpie 安装到 /Applications');
     fs.mkdirSync(p.root,{recursive:true,mode:0o700});fs.chmodSync(p.root,0o700);
     // One installer owns both certificate initialization and service activation.
-    const lock=path.join(p.root,'installer.lock');
-    try {fs.mkdirSync(lock);} catch {throw new Error('另一个安装程序正在运行；若上次被强制终止，请检查后移除 installer.lock 再重试');}
+    const releaseLock=await acquireInstallerLock(p.root);
     try {
       if(command==='uninstall') {
         if(magpieReady) run(magpie,['cursor-bridge','default'],{optional:true});
@@ -138,6 +138,6 @@ try {
         else if(orca.pending==='running') console.log(`Orca 正在运行，已记录${orcaTakeover==='on'?'接管':'取消接管'}意图，退出 Orca 后自动生效。`);
         else if(orca.changed) console.log(`${orcaTakeover==='on'?'同时写入':'已按设置移除'} Orca 的 Cursor 启动配置：${orca.path}`);
       }
-    } finally {fs.rmdirSync(lock);}
+    } finally {releaseLock();}
   }
 } catch(error) {console.error(error.message);process.exitCode=1;}

@@ -217,6 +217,47 @@ test('windows activation writes a Startup launcher and starts the supervisor onc
  assert.match(text,/, 0, False/);
  assert.equal(fs.readFileSync(path.join(p.root,'supervisor.lock/pid'),'utf8'),String(process.pid));
 });
+for(const failure of ['launch error','startup timeout','rollback error']) {
+ test(`Windows upgrade handles ${failure} without replacing the old autostart`,{skip:!IS_WIN,timeout:25000},async t=>{
+  const p=fakePaths(t);
+  const previous=path.join(p.target,'releases','previous');
+  const next=path.join(p.target,'releases','next');
+  const runtime=path.join(previous,'bin',runtimeName);
+  fs.mkdirSync(path.dirname(runtime),{recursive:true});
+  fs.writeFileSync(runtime,'mock runtime');
+  fs.writeFileSync(path.join(previous,'bridge.js'),'// old bridge');
+  fs.mkdirSync(p.root,{recursive:true});
+  const record=path.join(p.root,'installation.json');
+  const installed=JSON.stringify({release:previous});
+  fs.writeFileSync(record,installed);
+  const fallback=path.join(p.root,'supervisor-launch.vbs');
+  const launcher=failure==='startup timeout'?fallback:p.autostart;
+  fs.mkdirSync(path.dirname(launcher),{recursive:true});
+  const original=windowsLauncherScript(previous,runtime);
+  fs.writeFileSync(launcher,original);
+  const commands=[];
+  const launched=[];
+  const exec=(command,args)=>{commands.push([command,...args]);return {status:0};};
+  const launch=release=>{
+   launched.push(release);
+   if(release===next) {
+    if(failure!=='startup timeout') throw new Error('new launch failed');
+    return;
+   }
+   if(failure==='rollback error') throw new Error('old launch failed');
+   const lock=path.join(p.root,'supervisor.lock');
+   fs.mkdirSync(lock);
+   fs.writeFileSync(path.join(lock,'pid'),String(process.pid));
+  };
+  await assert.rejects(activate(p,next,'',exec,launch),failure==='rollback error'
+   ? /升级失败：new launch failed；回退失败：old launch failed/
+   : /升级失败：.+；已重新启动旧版后台/);
+  assert.deepEqual(launched,[next,fs.realpathSync(previous)]);
+  assert.equal(fs.readFileSync(launcher,'utf8'),original);
+  assert.equal(fs.readFileSync(record,'utf8'),installed);
+  assert.ok(commands.every(command=>!command.includes(platformModule.windowsRunKey)));
+ });
+}
 test('Windows background survives launcher exit',{skip:!IS_WIN,timeout:20000},async t=>{
  const root=temp(t);
  const release=path.join(root,"release with spaces and 'quote");
