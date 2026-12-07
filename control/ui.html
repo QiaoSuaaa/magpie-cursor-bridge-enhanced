@@ -54,6 +54,26 @@
 
   <section class="grid" id="overview" aria-live="polite"></section>
 
+  <details id="callsCard" class="card db-card">
+    <summary>
+      <span class="db-title"><h2>最近调用</h2><span class="hint">llm_calls · 只读</span></span>
+      <span class="hint db-state" id="callsState">展开时读取</span>
+    </summary>
+    <div class="db-body">
+      <div class="db-toolbar">
+        <label class="hint"><input id="callsErrors" type="checkbox"> 只看错误</label>
+        <label class="hint">条数 <select id="callsLimit">
+          <option value="25" selected>25</option>
+          <option value="50">50</option>
+          <option value="100">100</option>
+        </select></label>
+        <button id="callsRefresh" class="ghost" type="button">刷新</button>
+      </div>
+      <div id="callsHint" class="hint"></div>
+      <div id="callsBody"></div>
+    </div>
+  </details>
+
   <details class="card db-card" id="lifecycleCard">
     <summary>
       <span class="db-title"><h2>引擎运行记录</h2><span class="hint">最近 20 条 · 完整记录见 engine.log</span></span>
@@ -465,26 +485,6 @@
         </div>
         <pre id="storeKeyBody" class="store-pre" hidden></pre>
       </div>
-    </div>
-  </details>
-
-  <details id="callsCard" class="card db-card">
-    <summary>
-      <span class="db-title"><h2>最近调用</h2><span class="hint">llm_calls · 只读</span></span>
-      <span class="hint db-state" id="callsState">展开时读取</span>
-    </summary>
-    <div class="db-body">
-      <div class="db-toolbar">
-        <label class="hint"><input id="callsErrors" type="checkbox"> 只看错误</label>
-        <label class="hint">条数 <select id="callsLimit">
-          <option value="25" selected>25</option>
-          <option value="50">50</option>
-          <option value="100">100</option>
-        </select></label>
-        <button id="callsRefresh" class="ghost" type="button">刷新</button>
-      </div>
-      <div id="callsHint" class="hint"></div>
-      <div id="callsBody"></div>
     </div>
   </details>
 
