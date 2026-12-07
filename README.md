@@ -2,7 +2,7 @@
 
 **无需 Cursor 订阅也能用**：本插件把 **Magpie** 中配置的模型与路由组接入 Cursor 的模型菜单，默认隐藏 Cursor Auto 入口，保留 Cursor 原有登录与 Tab 补全；也可开启「显示 Cursor 官方模型」，让官方模型与 Magpie 模型同时可选。
 
-- **当前版本**：`0.2.43`（本地增强版，Windows x64 引擎 `0.2.28`）
+- **当前版本**：`0.2.44`（本地增强版，Windows x64 引擎 `0.2.29`）
 - **适配范围**：Cursor 3.28.x ～ 3.32.10（已实测）；控制台会读取本机实际版本，超出范围时标记「未验证」并建议先运行自检
 - **平台支持**：macOS（Apple Silicon 与 Intel x64，LaunchAgent 守护；Intel 引擎为 `bin/darwin-x64/cursor-magpie-bridge`）、Windows x64（启动文件夹 VBS 守护，被安全软件拦截时自动回退到 `HKCU` Run 注册表项，`bin/win32-x64/cursor-magpie-bridge.exe`，无需管理员权限即可常驻；首次信任证书需一次管理员确认）与 Linux x64/arm64（systemd 用户单元守护，`bin/linux-<arch>/cursor-magpie-bridge`；证书写入 Cursor `argv.json` 与用户 NSS 库，无需 root；无 systemd 用户实例时回退为分离进程）
 - **与上游的关系**：基于 [nodlles/magpie-agent-cursor-bridge](https://github.com/nodlles/magpie-agent-cursor-bridge) `v0.2.2` 与本机 fork 增补，原生核心来自 [leookun/cursor-byok v1.0.1](https://github.com/leookun/cursor-byok/tree/v1.0.1)；Linux 适配参考 [Ice0828/magpie-agent-cursor-bridge-linux](https://github.com/Ice0828/magpie-agent-cursor-bridge-linux)
